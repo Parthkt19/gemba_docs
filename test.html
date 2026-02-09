@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Gemba Documentation</title>
+
+<style>
+@page {
+  size: A4 landscape;
+  margin: 0.25in;
+}
+
+body {
+  font-family: "Segoe UI", Arial, sans-serif;
+  margin: 0;
+  background: #f4f6f9;
+}
+
+/* BUTTON */
+button {
+  padding: 10px 18px;
+  background: #111827;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+/* FORM */
+#formView {
+  max-width: 900px;
+  margin: auto;
+  padding: 24px;
+}
+
+.card {
+  background: white;
+  padding: 20px;
+  border-radius: 12px;
+  margin-bottom: 20px;
+  box-shadow: 0 8px 16px rgba(0,0,0,0.08);
+  position: relative;
+}
+
+input, textarea {
+  width: 92%;
+  padding: 10px;
+  font-size: 14px;
+  margin-top: 8px;
+  border-radius: 8px;
+  border: 1px solid #ccc;
+}
+
+input:required {
+  border-left: 4px solid #ef4444;
+}
+
+.step-card {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 20px;
+}
+
+/* REMOVE BUTTON */
+.remove-btn {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  background: #c63a3d;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  font-weight: bold;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.preview {
+  width: 120px;
+  height: 120px;
+  background: #e5e7eb;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+}
+
+.preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* REPORT VIEW */
+#reportView {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1000px; /* large enough */
+  opacity: 0;    /* invisible but still renderable */
+  background: white;
+}
+
+/* HEADER */
+.report-header {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: 0.5cm;
+}
+
+.header-left {
+  font-size: 14px;
+  font-weight: bold;
+}
+
+.header-right {
+  text-align: right;
+  font-size: 13px;
+}
+
+/* PAGE */
+.report-page {
+  page-break-after: always;
+}
+
+/* GRID */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, 8.5cm);
+  gap: 1cm;
+  justify-content: center;
+}
+
+/* IMAGE CARD */
+.report-card {
+  width: 8.5cm;
+}
+
+.image-box {
+  width: 8.5cm;
+  height: 7.25cm;
+  border: 1px solid black;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.image-box img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+/* STEP NUMBER */
+.step-number {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1cm;
+  height: 1cm;
+  background: black;
+  color: white;
+  font-weight: bold;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* DESCRIPTION */
+.report-card p {
+  font-size: 13px;
+  line-height: 1.2em;
+  height: 2.4em;
+  overflow: hidden;
+  margin-top: 6px;
+}
+
+.image-actions {
+  display: flex;
+  gap: 10px;
+  margin: 10px 0;
+}
+
+.image-actions button,
+.image-actions input[type="file"] {
+  flex: 1;
+}
+
+button.disabled,
+input[type="file"]:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* PRINT */
+@media print {
+  #formView { display: none; }
+  #reportView { display: block; }
+  button { display: none; }
+}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+</head>
+
+<body>
+
+<div id="cameraModal" style="
+  display:none;
+  position:fixed;
+  inset:0;
+  background:rgba(0,0,0,0.6);
+  align-items:center;
+  justify-content:center;
+  z-index:999;
+">
+  <div style="background:white;padding:20px;border-radius:12px;width:360px;text-align:center">
+    <video id="camera" autoplay style="width:100%;border-radius:10px"></video>
+    <br><br>
+    <button onclick="capturePhoto()">Capture</button>
+    <button onclick="closeCamera()" style="background:#9ca3af">Cancel</button>
+  </div>
+</div>
+
+<canvas id="snapshot" style="display:none"></canvas>
+
+<div id="formView">
+
+  <div class="card">
+    <h3>Gemba Information</h3>
+    <input id="projectName" placeholder="Gemba Project Name *" required>
+    <input id="authorName" placeholder="Author Name *" required>
+    <input id="estTime" placeholder="Est. Time *" required>
+  </div>
+
+  <div id="steps"></div>
+
+  <button onclick="addStep()">➕ Add Process Step</button>
+  <br><br>
+  <button onclick="generateReport()">Preview / Print PDF</button>
+
+</div>
+
+<div id="reportView"></div>
+
+<script>
+let steps = [];
+
+function addStep() {
+  const index = steps.length;
+  steps.push({ img: null, text: "" });
+
+  const div = document.createElement("div");
+  div.className = "card step-card";
+  div.dataset.index = index;
+
+  div.innerHTML = `
+    <button class="remove-btn" onclick="removeStep(${index})">X</button>
+    <div class="preview" id="prev${index}">Step ${index + 1}</div>
+    <div>
+      <h4>Process Step ${index + 1}</h4>
+        <div class="image-actions">
+        <button id="camBtn${index}" onclick="openCamera(${index})">📷 Capture</button>
+        <input id="fileInput${index}" type="file" accept="image/*"
+            onchange="loadImage(event, ${index})">
+        </div>
+      <textarea rows="3"
+        placeholder="Describe this process step (2 lines recommended)"
+        onchange="steps[${index}].text=this.value"></textarea>
+    </div>
+  `;
+
+  document.getElementById("steps").appendChild(div);
+}
+
+addStep();
+
+/* REMOVE STEP */
+function removeStep(i) {
+  steps.splice(i, 1);
+  document.getElementById("steps").innerHTML = "";
+  steps.forEach(() => {});
+  const temp = [...steps];
+  steps = [];
+  temp.forEach(() => addStep());
+}
+
+/* IMAGE */
+function loadImage(e, i) {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  steps[i].img = URL.createObjectURL(file);
+  document.getElementById("prev" + i).innerHTML =
+    `<img src="${steps[i].img}">`;
+
+  // Disable camera button
+  const camBtn = document.getElementById("camBtn" + i);
+  camBtn.disabled = true;
+  camBtn.classList.add("disabled");
+}
+
+/* VALIDATION + PDF */
+function generateReport() {
+    if (!projectName.value || !authorName.value || !estTime.value) {
+        alert("Please fill all mandatory fields: Gemba Name, Author, Est. Time");
+        return;
+    }
+
+    const report = document.getElementById("reportView");
+    report.style.opacity = "1";  // Make it visible
+    report.innerHTML = "";
+
+    for (let i = 0; i < steps.length; i += 6) {
+        const page = document.createElement("div");
+        page.className = "report-page";
+
+        page.innerHTML += `
+          <div class="report-header">
+            <div class="header-left">${projectName.value}</div>
+            <div class="header-right">
+              ${authorName.value}<br>
+              ${estTime.value}
+            </div>
+          </div>
+          <div class="grid"></div>
+        `;
+
+        const grid = page.querySelector(".grid");
+
+        steps.slice(i, i + 6).forEach((s, idx) => {
+            const card = document.createElement("div");
+            card.className = "report-card";
+
+            const imgBox = document.createElement("div");
+            imgBox.className = "image-box";
+
+            const stepNumber = document.createElement("div");
+            stepNumber.className = "step-number";
+            stepNumber.innerText = i + idx + 1;
+            imgBox.appendChild(stepNumber);
+
+            if (s.img) {
+                const img = document.createElement("img");
+                img.src = s.img;
+                imgBox.appendChild(img);
+            }
+
+            const p = document.createElement("p");
+            p.innerText = s.text || "";
+
+            card.appendChild(imgBox);
+            card.appendChild(p);
+
+            grid.appendChild(card);
+        });
+
+        report.appendChild(page);
+    }
+
+    // Make sure images are loaded before printing
+    const images = report.querySelectorAll("img");
+    const promises = Array.from(images).map(img => {
+        if (img.complete) return Promise.resolve();
+        return new Promise(resolve => { img.onload = resolve; img.onerror = resolve; });
+    });
+
+    Promise.all(promises).then(() => {
+        // Open print preview instead of saving PDF
+        window.print();
+        // Hide the report again after print preview
+        report.style.opacity = "0";
+    });
+}
+
+
+let currentStepIndex = null;
+let stream = null;
+
+function openCamera(stepIndex) {
+  currentStepIndex = stepIndex;
+  document.getElementById("cameraModal").style.display = "flex";
+
+  navigator.mediaDevices.getUserMedia({ video: true })
+    .then(s => {
+      stream = s;
+      document.getElementById("camera").srcObject = stream;
+    })
+    .catch(err => alert("Camera access denied"));
+}
+
+function capturePhoto() {
+  const video = document.getElementById("camera");
+  const canvas = document.getElementById("snapshot");
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(video, 0, 0);
+
+    const imgURL = canvas.toDataURL("image/png");
+    steps[currentStepIndex].img = imgURL;
+
+    document.getElementById("prev" + currentStepIndex).innerHTML =
+    `<img src="${imgURL}">`;
+
+    // Disable file input
+    const fileInput = document.getElementById("fileInput" + currentStepIndex);
+    fileInput.disabled = true;
+
+    closeCamera();
+}
+
+function closeCamera() {
+  document.getElementById("cameraModal").style.display = "none";
+  if (stream) {
+    stream.getTracks().forEach(track => track.stop());
+  }
+}
+</script>
+
+</body>
+</html>
